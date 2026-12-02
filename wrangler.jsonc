@@ -1,0 +1,10 @@
+{
+  // Static-assets-only Worker: served from Cloudflare's edge on the free plan.
+  // Requests for static assets are free and do not count toward the Workers request limit.
+  "name": "seattle-sky",
+  "compatibility_date": "2026-11-15",
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application"
+  }
+}

@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Seattle weather dashboard with a daily forecast-calling game.">
+<title>Seattle Sky</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+/* Layout: one column of bands. Current conditions lead, then the 24-hour strip, then 10-day + details side by side on wide screens. */
+:root {
+  --bg: #e9eef0;          /* overcast fog */
+  --surface: #f9fbfb;
+  --line: #d3dcdf;
+  --ink: #17262e;
+  --muted: #586a73;
+  --accent: #1d6a63;      /* evergreen */
+  --rain: #2f78a8;        /* Sound blue */
+  --rain-soft: #2f78a826;
+  --warm: #b4682b;
+  --warn-bg: #fbefd9;
+  --warn-ink: #7a4a0c;
+  --good: #2e7d4f;
+  --f-display: "Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f161a; --surface: #162127; --line: #26353c; --ink: #e1e9ec; --muted: #90a2aa;
+    --accent: #5bb4a8; --rain: #6aaedb; --rain-soft: #6aaedb2e; --warm: #e0995c;
+    --warn-bg: #3a2a12; --warn-ink: #f3c98a; --good: #6cc191; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f161a; --surface: #162127; --line: #26353c; --ink: #e1e9ec; --muted: #90a2aa;
+  --accent: #5bb4a8; --rain: #6aaedb; --rain-soft: #6aaedb2e; --warm: #e0995c;
+  --warn-bg: #3a2a12; --warn-ink: #f3c98a; --good: #6cc191; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--f-mono); }
+.label { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+h1, h2 { font-family: var(--f-display); margin: 0; text-wrap: balance; }
+h2 { font-size: 15px; font-weight: 600; letter-spacing: .01em; }
+
+/* top bar */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.brand h1 { font-size: 22px; font-weight: 700; }
+.brand .coords { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button {
+  font: 500 13px var(--f-body); color: var(--muted); background: transparent; border: 0; padding: 6px 12px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+select {
+  font: 500 13px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px;
+}
+.mock-chip { font: 500 11px var(--f-mono); color: var(--warn-ink); background: var(--warn-bg); padding: 3px 8px; border-radius: 99px; }
+
+/* alert */
+.alert {
+  display: flex; gap: 12px; align-items: flex-start; background: var(--warn-bg); color: var(--warn-ink);
+  border-radius: 10px; padding: 10px 14px; font-size: 14px;
+}
+.alert strong { font-weight: 600; }
+.alert .src { font-family: var(--f-mono); font-size: 11.5px; opacity: .8; white-space: nowrap; }
+
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+.now {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px;
+  display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden;
+}
+.now canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .55; }
+.now > *:not(canvas) { position: relative; }
+.now-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.now-main { display: flex; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.temp { font-family: var(--f-display); font-weight: 600; font-size: clamp(72px, 13vw, 116px); line-height: .85; letter-spacing: -.03em; }
+.temp sup { font-size: .38em; vertical-align: top; position: relative; top: .25em; margin-left: 2px; font-weight: 500; }
+.cond { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; }
+.cond .what { font-family: var(--f-display); font-size: 22px; font-weight: 600; }
+.cond .sub { color: var(--muted); }
+.summary { max-width: 60ch; margin: 0; }
+.quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.quick div { display: flex; flex-direction: column; gap: 2px; }
+.quick .v { font-family: var(--f-display); font-size: 20px; font-weight: 600; }
+
+.side { display: grid; grid-template-rows: auto auto; gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+
+/* mountain */
+.mtn { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; }
+.mtn svg { width: 96px; height: 60px; }
+.pill { display: inline-block; font: 600 12px var(--f-body); padding: 2px 9px; border-radius: 99px; }
+.pill.no { background: var(--rain-soft); color: var(--rain); }
+.pill.ok { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+
+/* daylight */
+.daybar { position: relative; height: 10px; border-radius: 99px; background: var(--line); margin: 10px 0 6px; overflow: hidden; }
+.daybar span { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, var(--warm), color-mix(in srgb, var(--warm) 40%, var(--accent))); border-radius: 99px; }
+.daybar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.dayrow { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+
+/* hourly */
+.hourly-scroll { overflow-x: auto; margin-inline: -4px; padding-inline: 4px; }
+#hourly { display: block; min-width: 760px; width: 100%; height: auto; }
+#hourly text { font-family: var(--f-mono); font-size: 11px; fill: var(--muted); }
+#hourly .t-lbl { fill: var(--ink); font-weight: 500; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+
+/* lower */
+.lower { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.days { list-style: none; margin: 0; padding: 0; }
+.days li {
+  display: grid; grid-template-columns: 64px 28px 44px 38px minmax(60px, 1fr) 38px; gap: 10px; align-items: center;
+  padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px;
+}
+.days li:first-child { border-top: 0; }
+.days .d { font-weight: 600; }
+.days .pp { font-family: var(--f-mono); font-size: 12px; color: var(--rain); text-align: right; }
+.days .lo { color: var(--muted); text-align: right; }
+.range { position: relative; height: 6px; border-radius: 99px; background: var(--line); }
+.range span { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, var(--rain), var(--warm)); }
+.ico { width: 26px; height: 26px; color: var(--muted); }
+
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tile .v { font-family: var(--f-display); font-size: 26px; font-weight: 600; line-height: 1.1; }
+.tile .note { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.meter { height: 6px; border-radius: 99px; background: var(--line); margin-top: 10px; position: relative; overflow: hidden; }
+.meter span { position: absolute; inset: 0 auto 0 0; background: var(--c, var(--accent)); border-radius: 99px; }
+.compass { width: 54px; height: 54px; float: right; }
+.compass circle { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.compass path { fill: var(--accent); }
+.compass text { font: 500 8px var(--f-mono); fill: var(--muted); }
+
+.rain-month .bars { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.rain-month .row { display: grid; grid-template-columns: 108px minmax(0, 1fr) 54px; gap: 8px; align-items: center; font-size: 13px; }
+.rain-month .bar { height: 8px; border-radius: 99px; background: var(--line); position: relative; overflow: hidden; }
+.rain-month .bar span { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--c); }
+
+/* ---- game layer ---- */
+.player {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 18px; align-items: center;
+  background: var(--ink); color: var(--bg); border-radius: 14px; padding: 12px 18px;
+}
+.player .rank { display: flex; align-items: center; gap: 10px; }
+.badge-lvl {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--accent); color: var(--surface); font: 700 17px var(--f-display);
+}
+.player .title { font: 600 16px var(--f-display); line-height: 1.15; }
+.player .sm { font-size: 12px; opacity: .72; }
+.xp { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.xp .track { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--bg) 22%, transparent); overflow: hidden; }
+.xp .track span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--rain)); transition: width .6s ease; }
+.stat { display: flex; flex-direction: column; align-items: flex-end; }
+.stat b { font: 700 20px var(--f-display); line-height: 1.1; }
+.streak b { color: var(--warm); }
+
+.game { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.q { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.q:first-of-type { border-top: 0; padding-top: 2px; }
+.q-head { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+.q-head b { font-weight: 600; }
+.q-head .pts { font: 500 12px var(--f-mono); color: var(--accent); }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt {
+  font: 500 14px var(--f-body); color: var(--ink); background: var(--bg); border: 1.5px solid var(--line);
+  border-radius: 10px; padding: 7px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  transition: border-color .15s, background .15s, transform .1s;
+}
+.opt small { font: 400 11px var(--f-mono); color: var(--muted); }
+.opt:hover:not(:disabled) { border-color: var(--accent); }
+.opt:active:not(:disabled) { transform: scale(.97); }
+.opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.opt:disabled { cursor: default; opacity: .75; }
+.opt[aria-pressed="true"]:disabled { opacity: 1; }
+.opt:focus-visible, .lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lock-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.lock {
+  font: 600 14px var(--f-body); background: var(--accent); color: var(--surface); border: 0; border-radius: 10px;
+  padding: 10px 18px; cursor: pointer;
+}
+.lock:disabled { background: var(--line); color: var(--muted); cursor: default; }
+.lock-msg { font-size: 13px; color: var(--muted); }
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  background: var(--ink); color: var(--bg); font: 600 14px var(--f-body); padding: 10px 16px; border-radius: 10px;
+  box-shadow: 0 8px 24px #0003; z-index: 20; width: max-content; max-width: calc(100% - 32px); text-align: center;
+}
+
+.recap { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.recap li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.recap li:first-child { border-top: 0; }
+.recap .hit { font: 600 12px var(--f-mono); color: var(--good); }
+.recap .miss { font: 600 12px var(--f-mono); color: var(--muted); }
+.recap .sub { display: block; font-size: 12.5px; color: var(--muted); }
+
+.badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bdg { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; font-size: 12px; }
+.bdg svg { width: 46px; height: 46px; }
+.bdg b { font-size: 12.5px; font-weight: 600; line-height: 1.2; }
+.bdg span { color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+.bdg.locked svg { opacity: .35; filter: grayscale(1); }
+.bdg.locked b { color: var(--muted); }
+
+.league { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.league li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 64px 48px; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.league li:first-child { border-top: 0; }
+.league .pos { font: 600 13px var(--f-mono); color: var(--muted); }
+.league .you { font-weight: 600; color: var(--accent); }
+.league .bar { height: 6px; border-radius: 99px; background: var(--line); position: relative; overflow: hidden; }
+.league .bar span { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 99px; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+@media (max-width: 880px) { .game { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 620px) {
+  .player { grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px 16px; }
+  .player .xp { grid-column: 1 / -1; grid-row: 2; }
+}
+
+footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; }
+
+@media (max-width: 880px) {
+  .hero, .lower { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .days li { grid-template-columns: 48px 26px 36px 34px minmax(40px, 1fr) 34px; gap: 8px; }
+  .now { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .now canvas { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Seattle Sky</h1>
+      <span class="coords">47.61°N 122.33°W · elev 56 ft</span>
+      <span class="mock-chip">MOCK · sample data</span>
+    </div>
+    <div class="controls">
+      <label class="label" for="hood" style="position:absolute;left:-9999px">Neighborhood</label>
+      <select id="hood" aria-label="Neighborhood">
+        <option>Downtown</option><option>Ballard</option><option>Capitol Hill</option>
+        <option>West Seattle</option><option>Northgate</option><option>Rainier Valley</option>
+      </select>
+      <div class="seg" role="group" aria-label="Units">
+        <button type="button" id="u-f" aria-pressed="true">°F</button>
+        <button type="button" id="u-c" aria-pressed="false">°C</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="player" aria-label="Your forecaster rank">
+    <div class="rank">
+      <div class="badge-lvl" id="lvl">4</div>
+      <div><div class="title" id="rank-name">Puddle Jumper</div><div class="sm">Rain City Rank</div></div>
+    </div>
+    <div class="xp">
+      <div class="sm num" id="xp-text">340 / 500 XP to Level 5 · Drizzle Sage</div>
+      <div class="track"><span id="xp-bar" style="width:68%"></span></div>
+    </div>
+    <div class="stat streak"><b class="num" id="streak">6</b><span class="sm">day streak</span></div>
+    <div class="stat"><b class="num">71%</b><span class="sm">call accuracy</span></div>
+  </section>
+
+  <div class="alert" role="status">
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:none;margin-top:2px"><path fill="currentColor" d="M12 2 1 21h22L12 2Zm1 15h-2v2h2v-2Zm0-7h-2v5h2v-5Z"/></svg>
+    <div style="flex:1;min-width:0"><strong>Wind Advisory</strong> until 4:00 AM Thursday. South winds 20–30 mph with gusts to 45 mph, strongest near the coast and Puget Sound shorelines.</div>
+    <span class="src">NWS Seattle</span>
+  </div>
+
+  <section class="hero">
+    <div class="now">
+      <canvas id="rainfx" aria-hidden="true"></canvas>
+      <div class="now-head">
+        <span class="label">Now · Wed Dec 2, 3:36 PM PST</span>
+        <span class="label">Updated 4 min ago</span>
+      </div>
+      <div class="now-main">
+        <div class="temp num"><span data-t="46">46</span><sup>°</sup></div>
+        <div class="cond">
+          <span class="what">Light rain</span>
+          <span class="sub">Feels like <b class="num" data-t="41">41</b>° · H <span class="num" data-t="49">49</span>° L <span class="num" data-t="40">40</span>°</span>
+        </div>
+      </div>
+      <p class="summary">Steady light rain through the evening commute, turning heavier after 9 PM as the front arrives. Breezy overnight. Showers taper Thursday afternoon with a dry, cooler Friday.</p>
+      <div class="quick">
+        <div><span class="label">Rain next 3h</span><span class="v num">0.14″</span></div>
+        <div><span class="label">Wind</span><span class="v num">SSW 14</span></div>
+        <div><span class="label">Humidity</span><span class="v num">89%</span></div>
+        <div><span class="label">Pressure</span><span class="v num">1008 ↓</span></div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <div class="card-head"><h2>Is the mountain out?</h2><span class="pill no">Not today</span></div>
+        <div class="mtn">
+          <svg viewBox="0 0 96 60" aria-hidden="true">
+            <path d="M0 60 L30 30 L40 34 L48 14 L56 22 L62 20 L96 60 Z" fill="var(--line)"/>
+            <path d="M44 22 L48 14 L56 22 L52 24 L48 21 Z" fill="var(--surface)" stroke="var(--muted)" stroke-width=".6"/>
+            <rect x="0" y="16" width="96" height="22" rx="11" fill="var(--muted)" opacity=".35"/>
+            <rect x="10" y="26" width="70" height="14" rx="7" fill="var(--muted)" opacity=".3"/>
+          </svg>
+          <div style="font-size:14px">Rainier is hidden behind a 1,800 ft cloud deck. Next good chance: <b>Friday morning</b>, when skies clear behind the front.</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Daylight</h2><span class="label num">8 h 42 m · −2 m/day</span></div>
+        <div class="daybar" aria-hidden="true"><span style="left:31.8%;width:36.3%"></span><i style="left:65.0%"></i></div>
+        <div class="dayrow num"><span>Sunrise 7:38 AM</span><span>Sunset 4:19 PM</span></div>
+        <p style="margin:10px 0 0;font-size:13px;color:var(--muted)">43 minutes of daylight left. Winter solstice is in 19 days (8 h 25 m).</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="game">
+    <div class="card">
+      <div class="card-head"><h2>Make tomorrow's call</h2><span class="label">Locks at midnight · scored at Sea-Tac</span></div>
+      <div class="q" data-q="high">
+        <div class="q-head"><b>Thursday's high temperature (°F)?</b><span class="pts">+50 XP</span></div>
+        <div class="opts">
+          <button type="button" class="opt" data-v="a"><span data-range="47">47° or lower</span><small>18% picked</small></button>
+          <button type="button" class="opt" data-v="b"><span data-range="48-49">48–49°</span><small>31% picked</small></button>
+          <button type="button" class="opt" data-v="c"><span data-range="50-51">50–51°</span><small>39% picked</small></button>
+          <button type="button" class="opt" data-v="d"><span data-range="52">52° or higher</span><small>12% picked</small></button>
+        </div>
+      </div>
+      <div class="q" data-q="rain">
+        <div class="q-head"><b>Thursday's total rain?</b><span class="pts">+50 XP</span></div>
+        <div class="opts">
+          <button type="button" class="opt" data-v="a">Under 0.10″<small>22% picked</small></button>
+          <button type="button" class="opt" data-v="b">0.10–0.25″<small>44% picked</small></button>
+          <button type="button" class="opt" data-v="c">Over 0.25″<small>34% picked</small></button>
+        </div>
+      </div>
+      <div class="q" data-q="mtn">
+        <div class="q-head"><b>Will Rainier be visible Friday at 9 AM?</b><span class="pts">+75 XP</span></div>
+        <div class="opts">
+          <button type="button" class="opt" data-v="y">The mountain is out<small>57% picked</small></button>
+          <button type="button" class="opt" data-v="n">Hidden in cloud<small>43% picked</small></button>
+        </div>
+      </div>
+      <div class="lock-row">
+        <span class="lock-msg" id="lock-msg">Pick all three to lock in. Checking in today already earned you +10 XP.</span>
+        <button type="button" class="lock" id="lock" disabled>Lock in my call</button>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <div class="card-head"><h2>Tuesday's results</h2><span class="label num">+110 XP</span></div>
+        <ul class="recap">
+          <li><span>High: you picked 48–49°<span class="sub">Actual 49° at Sea-Tac</span></span><span class="hit">HIT +50</span></li>
+          <li><span>Rain: you picked 0.10–0.25″<span class="sub">Actual 0.31″, the front came in early</span></span><span class="miss">MISS</span></li>
+          <li><span>Mountain: you picked hidden<span class="sub">Ceiling stayed at 2,200 ft</span></span><span class="hit">HIT +50</span></li>
+          <li><span>Daily check-in</span><span class="hit">+10</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Neighborhood league</h2><span class="label">This week</span></div>
+        <ol class="league" id="league"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Badges</h2><span class="label num">4 of 9 earned</span></div>
+    <div class="badges" id="badges" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Next 24 hours</h2>
+      <div class="legend"><span style="--c:var(--ink)">Temperature</span><span style="--c:var(--rain)">Chance of rain</span></div>
+    </div>
+    <div class="hourly-scroll"><svg id="hourly" viewBox="0 0 960 220" role="img" aria-label="Hourly temperature and chance of rain for the next 24 hours"></svg></div>
+  </section>
+
+  <section class="lower">
+    <div class="card">
+      <div class="card-head"><h2>10-day forecast</h2><span class="label">High / low</span></div>
+      <ul class="days" id="days"></ul>
+    </div>
+
+    <div class="grid2">
+      <div class="card tile">
+        <svg class="compass" viewBox="0 0 54 54" aria-hidden="true">
+          <circle cx="27" cy="27" r="22"/>
+          <text x="24.5" y="9">N</text>
+          <g transform="rotate(202 27 27)"><path d="M27 10 L32 30 L27 26 L22 30 Z"/></g>
+        </svg>
+        <span class="label">Wind</span>
+        <div class="v num">14 mph</div>
+        <div class="note">From SSW, gusts to 31 mph. Peak gusts 45 mph near 2 AM.</div>
+      </div>
+      <div class="card tile">
+        <span class="label">Air quality</span>
+        <div class="v num">18 <span style="font-size:15px;color:var(--good)">Good</span></div>
+        <div class="meter" aria-hidden="true"><span style="width:12%;--c:var(--good)"></span></div>
+        <div class="note">US AQI · PM2.5 4 µg/m³. Rain is scrubbing the air.</div>
+      </div>
+      <div class="card tile">
+        <span class="label">UV index</span>
+        <div class="v num">0 <span style="font-size:15px;color:var(--muted)">Low</span></div>
+        <div class="meter" aria-hidden="true"><span style="width:2%"></span></div>
+        <div class="note">Peaked at 1 around noon.</div>
+      </div>
+      <div class="card tile">
+        <span class="label">Visibility</span>
+        <div class="v num">4.5 mi</div>
+        <div class="note">Ceiling 1,800 ft. Dew point <span class="num" data-t="43">43</span>°.</div>
+      </div>
+      <div class="card tile rain-month" style="grid-column:1/-1">
+        <div class="card-head" style="margin-bottom:0"><span class="label">Rainfall at Sea-Tac</span><span class="label num">Normal Dec: 5.66″</span></div>
+        <div class="bars">
+          <div class="row"><span>Dec so far</span><div class="bar"><span style="width:16%;--c:var(--rain)"></span></div><b class="num" style="text-align:right">0.92″</b></div>
+          <div class="row"><span>Normal to date</span><div class="bar"><span style="width:6.5%;--c:var(--muted)"></span></div><span class="num" style="text-align:right">0.37″</span></div>
+          <div class="row"><span>2026 so far</span><div class="bar"><span style="width:86%;--c:var(--rain)"></span></div><b class="num" style="text-align:right">33.71″</b></div>
+          <div class="row"><span>Normal to date</span><div class="bar"><span style="width:83%;--c:var(--muted)"></span></div><span class="num" style="text-align:right">32.58″</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Forecast: Open-Meteo · Alerts: National Weather Service · All figures on this mock are sample data.</span>
+    <span class="mono">Cached 10 min at the edge</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  // ---- sample data (°F, mph, %). Live version fills these from the Worker's /api/forecast ----
+  const hours = [
+    ["4P",46,80],["5P",45,85],["6P",45,90],["7P",45,90],["8P",46,95],["9P",46,100],["10P",47,100],["11P",48,100],
+    ["12A",48,95],["1A",49,95],["2A",49,90],["3A",48,85],["4A",47,80],["5A",46,75],["6A",45,70],["7A",45,65],
+    ["8A",45,60],["9A",46,55],["10A",47,50],["11A",48,40],["12P",48,35],["1P",48,30],["2P",47,25],["3P",46,20]
+  ];
+  const days = [
+    ["Today","rain",49,40,95],["Thu","showers",50,39,70],["Fri","sun",45,33,5],["Sat","partly",44,34,10],
+    ["Sun","cloud",46,38,30],["Mon","rain",50,43,85],["Tue","rain",52,45,90],["Wed","showers",49,41,60],
+    ["Thu","cloud",47,39,35],["Fri","partly",46,37,20]
+  ];
+
+  let unit = "F";
+  try { unit = localStorage.getItem("sea-unit") || "F"; } catch (e) {}
+  const conv = f => unit === "F" ? f : Math.round((f - 32) * 5 / 9);
+
+  const icons = {
+    rain: '<path d="M7 15a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 8 4 4 0 0 1 18 15H7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3" stroke="var(--rain)" stroke-width="1.6" stroke-linecap="round"/>',
+    showers: '<path d="M7 15a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 8 4 4 0 0 1 18 15H7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 18l-1 3M15 18l-1 3" stroke="var(--rain)" stroke-width="1.6" stroke-linecap="round"/>',
+    sun: '<circle cx="12" cy="12" r="4.5" fill="none" stroke="var(--warm)" stroke-width="1.6"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="var(--warm)" stroke-width="1.6" stroke-linecap="round"/>',
+    partly: '<circle cx="9" cy="9" r="3.5" fill="none" stroke="var(--warm)" stroke-width="1.6"/><path d="M9 3v1.5M3 9h1.5M4.8 4.8l1 1M13.2 4.8l-1 1" stroke="var(--warm)" stroke-width="1.6" stroke-linecap="round"/><path d="M9 19a4 4 0 1 1 1.4-7.7A5 5 0 0 1 20 13a3 3 0 0 1-1 6H9Z" fill="var(--surface)" stroke="currentColor" stroke-width="1.6"/>',
+    cloud: '<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 11 4 4 0 0 1 18 18H7Z" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+  };
+  const iconLabel = { rain: "Rain", showers: "Showers", sun: "Sunny", partly: "Partly cloudy", cloud: "Cloudy" };
+
+  function renderDays() {
+    const lo = Math.min(...days.map(d => d[3])), hi = Math.max(...days.map(d => d[2]));
+    const span = hi - lo;
+    document.getElementById("days").innerHTML = days.map(([d, ic, h, l, p]) => `
+      <li><span class="d">${d}</span>
+        <svg class="ico" viewBox="0 0 24 24" role="img" aria-label="${iconLabel[ic]}">${icons[ic]}</svg>
+        <span class="pp">${p >= 20 ? p + "%" : ""}</span>
+        <span class="lo num">${conv(l)}°</span>
+        <div class="range"><span style="left:${(l - lo) / span * 100}%;width:${(h - l) / span * 100}%"></span></div>
+        <b class="num">${conv(h)}°</b></li>`).join("");
+  }
+
+  function renderHourly() {
+    const svg = document.getElementById("hourly");
+    const W = 960, H = 220, L = 16, R = 16, top = 34, tempBot = 120, barTop = 140, barBot = 190;
+    const step = (W - L - R) / hours.length;
+    const ts = hours.map(h => h[1]);
+    const tmin = Math.min(...ts) - 1, tmax = Math.max(...ts) + 1;
+    const x = i => L + step * i + step / 2;
+    const y = t => tempBot - (t - tmin) / (tmax - tmin) * (tempBot - top);
+    let s = "";
+    // grid
+    [top, (top + tempBot) / 2, tempBot].forEach(gy => s += `<line x1="${L}" x2="${W - R}" y1="${gy}" y2="${gy}" stroke="var(--line)" stroke-dasharray="2 4"/>`);
+    s += `<line x1="${L}" x2="${W - R}" y1="${barBot}" y2="${barBot}" stroke="var(--line)"/>`;
+    // rain bars
+    hours.forEach(([, , p], i) => {
+      const bh = (barBot - barTop) * p / 100;
+      s += `<rect x="${x(i) - step * 0.32}" y="${barBot - bh}" width="${step * 0.64}" height="${bh}" rx="2" fill="var(--rain)" opacity="${0.35 + p / 160}"/>`;
+    });
+    // temp area + line
+    const pts = hours.map((h, i) => [x(i), y(h[1])]);
+    const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+    s += `<path d="${line} L${pts[pts.length - 1][0]} ${tempBot} L${pts[0][0]} ${tempBot} Z" fill="var(--ink)" opacity=".06"/>`;
+    s += `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+    // labels every 2h + now marker
+    hours.forEach(([lbl, t, p], i) => {
+      if (i % 2 === 0) {
+        s += `<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="2.5" fill="var(--ink)"/>`;
+        s += `<text class="t-lbl" x="${pts[i][0]}" y="${pts[i][1] - 9}" text-anchor="middle">${conv(t)}°</text>`;
+        s += `<text x="${x(i)}" y="${barTop - 6}" text-anchor="middle" fill="var(--rain)" style="fill:var(--rain)">${p}%</text>`;
+      }
+      s += `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${lbl}</text>`;
+    });
+    s += `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="5" fill="var(--surface)" stroke="var(--accent)" stroke-width="2.5"/>`;
+    s += `<text x="${L}" y="14" style="fill:var(--accent)" font-weight="500">Wind gusts peak 45 mph at 2 AM</text>`;
+    svg.innerHTML = s;
+  }
+
+  function renderTemps() {
+    document.querySelectorAll("[data-t]").forEach(el => el.textContent = conv(+el.dataset.t));
+    document.getElementById("u-f").setAttribute("aria-pressed", unit === "F");
+    document.getElementById("u-c").setAttribute("aria-pressed", unit === "C");
+  }
+  function render() { renderTemps(); renderDays(); renderHourly(); }
+  ["F", "C"].forEach(u => document.getElementById("u-" + u.toLowerCase()).addEventListener("click", () => {
+    unit = u; try { localStorage.setItem("sea-unit", u); } catch (e) {} render();
+  }));
+  render();
+
+  // ---- game layer (sample state; the live site keeps picks per player) ----
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  const ranks = [[0, "Fog Newcomer"], [100, "Drizzle Rookie"], [220, "Umbrella Skeptic"], [300, "Puddle Jumper"], [500, "Drizzle Sage"], [800, "Convergence Zone Oracle"], [1200, "Rain City Legend"]];
+  let xp = 340;
+  const BASE_XP = 340;
+  let picks = store.get("sea-picks") || {};
+  let locked = !!store.get("sea-locked");
+  if (locked) xp = BASE_XP + 25;
+
+  function renderRank() {
+    let lvl = 0;
+    ranks.forEach((r, i) => { if (xp >= r[0]) lvl = i; });
+    const next = ranks[lvl + 1];
+    document.getElementById("lvl").textContent = lvl + 1;
+    document.getElementById("rank-name").textContent = ranks[lvl][1];
+    const pct = next ? xp / next[0] * 100 : 100;
+    document.getElementById("xp-bar").style.width = pct + "%";
+    document.getElementById("xp-text").textContent = next ? `${xp} / ${next[0]} XP to Level ${lvl + 2} · ${next[1]}` : `${xp} XP · max rank`;
+    document.getElementById("streak").textContent = locked ? 7 : 6;
+  }
+
+  const qs = [...document.querySelectorAll(".q")];
+  const lockBtn = document.getElementById("lock");
+  function renderGame() {
+    qs.forEach(q => q.querySelectorAll(".opt").forEach(b => {
+      b.setAttribute("aria-pressed", picks[q.dataset.q] === b.dataset.v);
+      b.disabled = locked;
+    }));
+    const done = qs.every(q => picks[q.dataset.q]);
+    lockBtn.disabled = !done || locked;
+    lockBtn.textContent = locked ? "Call locked" : "Lock in my call";
+    document.getElementById("lock-msg").textContent = locked
+      ? "Locked. +25 XP for calling it. Results post Friday at 10 AM, up to 175 more XP."
+      : done ? "Ready. Locking in earns +25 XP now and keeps your streak alive."
+      : "Pick all three to lock in. Checking in today already earned you +10 XP.";
+  }
+  qs.forEach(q => q.addEventListener("click", e => {
+    const b = e.target.closest(".opt"); if (!b || locked) return;
+    picks[q.dataset.q] = b.dataset.v; store.set("sea-picks", picks); renderGame();
+  }));
+  lockBtn.addEventListener("click", () => {
+    if (locked) return;
+    locked = true; store.set("sea-locked", true); xp = BASE_XP + 25;
+    renderGame(); renderRank(); renderLeague(); toast("+25 XP · 7-day streak! Sunbreak Chaser is 1 step closer.");
+  });
+  function toast(msg) {
+    const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+  }
+
+  const leagueData = [["Ballard", 78], ["West Seattle", 74], ["Downtown", 71], ["Capitol Hill", 69], ["Rainier Valley", 66], ["Northgate", 63]];
+  const hood = document.getElementById("hood");
+  try { const h = localStorage.getItem("sea-hood"); if (h) hood.value = h; } catch (e) {}
+  hood.addEventListener("change", () => { try { localStorage.setItem("sea-hood", hood.value); } catch (e) {} renderLeague(); });
+  function renderLeague() {
+    document.getElementById("league").innerHTML = leagueData.map(([n, a], i) => `
+      <li><span class="pos">${i + 1}</span><span class="${n === hood.value ? "you" : ""}">${n}${n === hood.value ? " · you" : ""}</span>
+      <div class="bar"><span style="width:${a}%"></span></div><span class="num" style="text-align:right">${a}%</span></li>`).join("");
+  }
+
+  const B = (body, c) => `<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" style="fill:color-mix(in srgb, ${c} 16%, var(--surface));stroke:${c}" stroke-width="2"/>${body}</svg>`;
+  const badges = [
+    ["Drizzle Veteran", "Checked in on 10 rainy days", true, B('<path d="M24 13c4 6 7 9.5 7 13.5a7 7 0 0 1-14 0c0-4 3-7.5 7-13.5Z" fill="var(--rain)"/>', "var(--rain)")],
+    ["Mountain Spotter", "Called Rainier out correctly", true, B('<path d="M11 33 21 18l4 5 3-3 9 13Z" fill="var(--accent)"/><path d="M19 21l2-3 3 4-2 1Z" fill="var(--surface)"/>', "var(--accent)")],
+    ["Front Runner", "Nailed a front's arrival time", true, B('<path d="M12 30h24M16 22l4-6 4 6 4-6 4 6" fill="none" stroke="var(--rain)" stroke-width="2.4" stroke-linejoin="round"/>', "var(--rain)")],
+    ["Early Riser", "Checked in before sunrise 5 times", true, B('<path d="M14 30h20M17 30a7 7 0 0 1 14 0" fill="none" stroke="var(--warm)" stroke-width="2.4"/><path d="M24 15v4M15 21l2.5 2.5M33 21l-2.5 2.5" stroke="var(--warm)" stroke-width="2.4" stroke-linecap="round"/>', "var(--warm)")],
+    ["Sunbreak Chaser", "Call 3 dry days right · 2 of 3", false, B('<circle cx="24" cy="24" r="6" fill="var(--warm)"/>', "var(--warm)")],
+    ["Perfect Week", "7 days without a miss · 6 of 7", false, B('<path d="M16 24l6 6 11-12" fill="none" stroke="var(--good)" stroke-width="3" stroke-linecap="round"/>', "var(--good)")],
+    ["Solstice Survivor", "Check in on Dec 21, the shortest day", false, B('<path d="M30 15a10 10 0 1 0 3 16 8 8 0 0 1-3-16Z" fill="var(--muted)"/>', "var(--muted)")],
+    ["River Rider", "Call an atmospheric river 3 days out", false, B('<path d="M12 20c4-3 8 3 12 0s8 3 12 0M12 28c4-3 8 3 12 0s8 3 12 0" fill="none" stroke="var(--rain)" stroke-width="2.4"/>', "var(--rain)")],
+    ["Snow Day Prophet", "Correctly call measurable snow in Seattle", false, B('<path d="M24 13v22M14.5 18.5l19 11M14.5 29.5l19-11" stroke="var(--muted)" stroke-width="2.2" stroke-linecap="round"/>', "var(--muted)")]
+  ];
+  document.getElementById("badges").innerHTML = badges.map(([n, d, got, svg]) =>
+    `<div class="bdg${got ? "" : " locked"}">${svg}<b>${n}</b><span>${d}</span></div>`).join("");
+
+  renderRank(); renderGame(); renderLeague();
+
+  // ---- subtle rain streaks behind current conditions ----
+  const cv = document.getElementById("rainfx");
+  if (cv && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const ctx = cv.getContext("2d");
+    let drops = [], w = 0, h = 0;
+    const size = () => {
+      const r = cv.getBoundingClientRect(), d = devicePixelRatio || 1;
+      w = r.width; h = r.height; cv.width = w * d; cv.height = h * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+      drops = Array.from({ length: Math.round(w * h / 9000) }, () => ({ x: Math.random() * w, y: Math.random() * h, v: 3 + Math.random() * 3, l: 8 + Math.random() * 10 }));
+    };
+    size(); addEventListener("resize", size);
+    const tick = () => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--rain-soft").trim() || "rgba(47,120,168,.15)";
+      ctx.lineWidth = 1.2; ctx.beginPath();
+      drops.forEach(d => { ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - d.l * .25, d.y + d.l); d.y += d.v; d.x -= d.v * .25; if (d.y > h) { d.y = -d.l; d.x = Math.random() * (w + 40); } });
+      ctx.stroke(); requestAnimationFrame(tick);
+    };
+    tick();
+  }
+})();
+</script>
+</body>
+</html>
