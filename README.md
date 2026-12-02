@@ -1,6 +1,6 @@
 # Seattle Sky
 
-A Seattle weather dashboard with a daily forecast-calling game, built to run on Cloudflare's free tier.
+A Seattle and Mukilteo weather dashboard with a daily forecast-calling game, built to run on Cloudflare's free tier.
 
 > **Status: mock.** Every number on the page is sample data. The live data and shared scores below are planned, not built yet.
 
@@ -10,7 +10,8 @@ A Seattle weather dashboard with a daily forecast-calling game, built to run on 
 - 24-hour temperature and rain chart, 10-day forecast, wind, air quality, UV, visibility
 - Sea-Tac rainfall compared with normal
 - Game layer: forecaster rank and XP, daily streak, "Make tomorrow's call" predictions, yesterday's results, a neighborhood league and badges
-- °F/°C toggle and a neighborhood picker (saved in the browser)
+- "Weather pours": Washington wine picks from Ste. Michelle Wine Estates brands, matched to the forecast (independent picks, not affiliated; 21+)
+- City picker (Seattle, Mukilteo), neighborhood picker and °F/°C toggle (saved in the browser)
 
 ## Run it locally
 

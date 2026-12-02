@@ -239,6 +239,19 @@ select {
   .player .xp { grid-column: 1 / -1; grid-row: 2; }
 }
 
+/* ---- weather pours ---- */
+.wines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.wine { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: 12px; background: var(--bg); align-items: start; }
+.wine svg { width: 30px; height: 92px; }
+.wine .when { font: 500 11px var(--f-mono); color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.wine h3 { font: 600 15px var(--f-display); margin: 3px 0 1px; text-wrap: balance; }
+.wine .maker { font-size: 12.5px; color: var(--muted); }
+.wine p { font-size: 13px; margin: 6px 0 0; }
+.wine .pair { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+.fine { font-size: 12px; color: var(--muted); margin: 12px 0 0; }
+@media (max-width: 980px) { .wines { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .wines { grid-template-columns: minmax(0, 1fr); } }
+
 footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 14px; }
 
 @media (max-width: 880px) {
@@ -259,15 +272,16 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   <header class="top">
     <div class="brand">
       <h1>Seattle Sky</h1>
-      <span class="coords">47.61°N 122.33°W · elev 56 ft</span>
+      <span class="coords" id="coords">47.61°N 122.33°W · elev 56 ft</span>
       <span class="mock-chip">MOCK · sample data</span>
     </div>
     <div class="controls">
       <label class="label" for="hood" style="position:absolute;left:-9999px">Neighborhood</label>
-      <select id="hood" aria-label="Neighborhood">
-        <option>Downtown</option><option>Ballard</option><option>Capitol Hill</option>
-        <option>West Seattle</option><option>Northgate</option><option>Rainier Valley</option>
+      <select id="city" aria-label="City">
+        <option value="seattle">Seattle</option>
+        <option value="mukilteo">Mukilteo</option>
       </select>
+      <select id="hood" aria-label="Neighborhood"></select>
       <div class="seg" role="group" aria-label="Units">
         <button type="button" id="u-f" aria-pressed="true">°F</button>
         <button type="button" id="u-c" aria-pressed="false">°C</button>
@@ -290,7 +304,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
 
   <div class="alert" role="status">
     <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex:none;margin-top:2px"><path fill="currentColor" d="M12 2 1 21h22L12 2Zm1 15h-2v2h2v-2Zm0-7h-2v5h2v-5Z"/></svg>
-    <div style="flex:1;min-width:0"><strong>Wind Advisory</strong> until 4:00 AM Thursday. South winds 20–30 mph with gusts to 45 mph, strongest near the coast and Puget Sound shorelines.</div>
+    <div style="flex:1;min-width:0" id="alert-text"><strong>Wind Advisory</strong> until 4:00 AM Thursday. South winds 20–30 mph with gusts to 45 mph, strongest near the coast and Puget Sound shorelines.</div>
     <span class="src">NWS Seattle</span>
   </div>
 
@@ -308,11 +322,11 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
           <span class="sub">Feels like <b class="num" data-t="41">41</b>° · H <span class="num" data-t="49">49</span>° L <span class="num" data-t="40">40</span>°</span>
         </div>
       </div>
-      <p class="summary">Steady light rain through the evening commute, turning heavier after 9 PM as the front arrives. Breezy overnight. Showers taper Thursday afternoon with a dry, cooler Friday.</p>
+      <p class="summary" id="summary">Steady light rain through the evening commute, turning heavier after 9 PM as the front arrives. Breezy overnight. Showers taper Thursday afternoon with a dry, cooler Friday.</p>
       <div class="quick">
-        <div><span class="label">Rain next 3h</span><span class="v num">0.14″</span></div>
-        <div><span class="label">Wind</span><span class="v num">SSW 14</span></div>
-        <div><span class="label">Humidity</span><span class="v num">89%</span></div>
+        <div><span class="label">Rain next 3h</span><span class="v num" id="q-rain">0.14″</span></div>
+        <div><span class="label">Wind</span><span class="v num" id="q-wind">SSW 14</span></div>
+        <div><span class="label">Humidity</span><span class="v num" id="q-hum">89%</span></div>
         <div><span class="label">Pressure</span><span class="v num">1008 ↓</span></div>
       </div>
     </div>
@@ -327,7 +341,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
             <rect x="0" y="16" width="96" height="22" rx="11" fill="var(--muted)" opacity=".35"/>
             <rect x="10" y="26" width="70" height="14" rx="7" fill="var(--muted)" opacity=".3"/>
           </svg>
-          <div style="font-size:14px">Rainier is hidden behind a 1,800 ft cloud deck. Next good chance: <b>Friday morning</b>, when skies clear behind the front.</div>
+          <div style="font-size:14px" id="mtn-text">Rainier is hidden behind a 1,800 ft cloud deck. Next good chance: <b>Friday morning</b>, when skies clear behind the front.</div>
         </div>
       </div>
       <div class="card">
@@ -341,7 +355,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
 
   <section class="game">
     <div class="card">
-      <div class="card-head"><h2>Make tomorrow's call</h2><span class="label">Locks at midnight · scored at Sea-Tac</span></div>
+      <div class="card-head"><h2>Make tomorrow's call</h2><span class="label">Locks at midnight · scored at <span class="station">Sea-Tac</span></span></div>
       <div class="q" data-q="high">
         <div class="q-head"><b>Thursday's high temperature (°F)?</b><span class="pts">+50 XP</span></div>
         <div class="opts">
@@ -376,7 +390,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
       <div class="card">
         <div class="card-head"><h2>Tuesday's results</h2><span class="label num">+110 XP</span></div>
         <ul class="recap">
-          <li><span>High: you picked 48–49°<span class="sub">Actual 49° at Sea-Tac</span></span><span class="hit">HIT +50</span></li>
+          <li><span>High: you picked 48–49°<span class="sub">Actual 49° at <span class="station">Sea-Tac</span></span></span><span class="hit">HIT +50</span></li>
           <li><span>Rain: you picked 0.10–0.25″<span class="sub">Actual 0.31″, the front came in early</span></span><span class="miss">MISS</span></li>
           <li><span>Mountain: you picked hidden<span class="sub">Ceiling stayed at 2,200 ft</span></span><span class="hit">HIT +50</span></li>
           <li><span>Daily check-in</span><span class="hit">+10</span></li>
@@ -392,6 +406,12 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   <section class="card">
     <div class="card-head"><h2>Badges</h2><span class="label num">4 of 9 earned</span></div>
     <div class="badges" id="badges" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Weather pours</h2><span class="label">Washington wines from Ste. Michelle Wine Estates</span></div>
+    <div class="wines" id="wines"></div>
+    <p class="fine">Independent picks matched to the forecast. Not affiliated with or endorsed by Ste. Michelle Wine Estates. For adults 21+. Please drink responsibly and never drive after drinking.</p>
   </section>
 
   <section class="card">
@@ -437,11 +457,11 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
         <div class="note">Ceiling 1,800 ft. Dew point <span class="num" data-t="43">43</span>°.</div>
       </div>
       <div class="card tile rain-month" style="grid-column:1/-1">
-        <div class="card-head" style="margin-bottom:0"><span class="label">Rainfall at Sea-Tac</span><span class="label num">Normal Dec: 5.66″</span></div>
+        <div class="card-head" style="margin-bottom:0"><span class="label">Rainfall at <span class="station">Sea-Tac</span></span><span class="label num" id="r-normal">Normal Dec: 5.66″</span></div>
         <div class="bars">
-          <div class="row"><span>Dec so far</span><div class="bar"><span style="width:16%;--c:var(--rain)"></span></div><b class="num" style="text-align:right">0.92″</b></div>
+          <div class="row"><span>Dec so far</span><div class="bar"><span style="width:16%;--c:var(--rain)"></span></div><b class="num" style="text-align:right" id="r-dec">0.92″</b></div>
           <div class="row"><span>Normal to date</span><div class="bar"><span style="width:6.5%;--c:var(--muted)"></span></div><span class="num" style="text-align:right">0.37″</span></div>
-          <div class="row"><span>2026 so far</span><div class="bar"><span style="width:86%;--c:var(--rain)"></span></div><b class="num" style="text-align:right">33.71″</b></div>
+          <div class="row"><span>2026 so far</span><div class="bar"><span style="width:86%;--c:var(--rain)"></span></div><b class="num" style="text-align:right" id="r-ytd">33.71″</b></div>
           <div class="row"><span>Normal to date</span><div class="bar"><span style="width:83%;--c:var(--muted)"></span></div><span class="num" style="text-align:right">32.58″</span></div>
         </div>
       </div>
@@ -470,7 +490,30 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
 
   let unit = "F";
   try { unit = localStorage.getItem("sea-unit") || "F"; } catch (e) {}
-  const conv = f => unit === "F" ? f : Math.round((f - 32) * 5 / 9);
+  // ---- cities (sample data; the live site swaps lat/lon in the Worker request) ----
+  const cities = {
+    seattle: {
+      off: 0, station: "Sea-Tac", coords: "47.61°N 122.33°W · elev 56 ft",
+      hoods: [["Ballard", 78], ["West Seattle", 74], ["Downtown", 71], ["Capitol Hill", 69], ["Rainier Valley", 66], ["Northgate", 63]],
+      alert: "<strong>Wind Advisory</strong> until 4:00 AM Thursday. South winds 20–30 mph with gusts to 45 mph, strongest near the coast and Puget Sound shorelines.",
+      summary: "Steady light rain through the evening commute, turning heavier after 9 PM as the front arrives. Breezy overnight. Showers taper Thursday afternoon with a dry, cooler Friday.",
+      rain: "0.14″", wind: "SSW 14", hum: "89%",
+      mtn: "Rainier is hidden behind a 1,800 ft cloud deck. Next good chance: <b>Friday morning</b>, when skies clear behind the front.",
+      normal: "Normal Dec: 5.66″", dec: "0.92″", ytd: "33.71″"
+    },
+    mukilteo: {
+      off: -2, station: "Paine Field", coords: "47.94°N 122.30°W · on Possession Sound",
+      hoods: [["Old Town", 76], ["Harbour Pointe", 72], ["Central Mukilteo", 68]],
+      alert: "<strong>Wind Advisory</strong> until 4:00 AM Thursday. South winds 25–35 mph with gusts to 50 mph on Possession Sound. Expect a rough crossing on the Mukilteo–Clinton ferry tonight.",
+      summary: "Light rain this evening with a stiff south wind off Possession Sound. Heavier rain after 9 PM as the front arrives. Showers ease Thursday afternoon, then a clear, chilly Friday with Whidbey Island in full view.",
+      rain: "0.11″", wind: "S 19", hum: "91%",
+      mtn: "Rainier and the Olympics are both hidden in low cloud. Next good chance: <b>Friday morning</b>, with the Olympics clearing first across the Sound.",
+      normal: "Normal Dec: 4.71″", dec: "0.78″", ytd: "31.26″"
+    }
+  };
+  let cityKey = "seattle";
+  try { if (cities[localStorage.getItem("sea-city")]) cityKey = localStorage.getItem("sea-city"); } catch (e) {}
+  const conv = f => { const v = f + cities[cityKey].off; return unit === "F" ? v : Math.round((v - 32) * 5 / 9); };
 
   const icons = {
     rain: '<path d="M7 15a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 8 4 4 0 0 1 18 15H7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 18l-1 3M13 18l-1 3M17 18l-1 3" stroke="var(--rain)" stroke-width="1.6" stroke-linecap="round"/>',
@@ -536,7 +579,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   }
   function render() { renderTemps(); renderDays(); renderHourly(); }
   ["F", "C"].forEach(u => document.getElementById("u-" + u.toLowerCase()).addEventListener("click", () => {
-    unit = u; try { localStorage.setItem("sea-unit", u); } catch (e) {} render();
+    unit = u; try { localStorage.setItem("sea-unit", u); } catch (e) {} render(); renderWines();
   }));
   render();
 
@@ -593,10 +636,53 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
     document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
   }
 
-  const leagueData = [["Ballard", 78], ["West Seattle", 74], ["Downtown", 71], ["Capitol Hill", 69], ["Rainier Valley", 66], ["Northgate", 63]];
   const hood = document.getElementById("hood");
-  try { const h = localStorage.getItem("sea-hood"); if (h) hood.value = h; } catch (e) {}
-  hood.addEventListener("change", () => { try { localStorage.setItem("sea-hood", hood.value); } catch (e) {} renderLeague(); });
+  const citySel = document.getElementById("city");
+  let leagueData = cities[cityKey].hoods;
+  hood.addEventListener("change", () => { try { localStorage.setItem("sea-hood-" + cityKey, hood.value); } catch (e) {} renderLeague(); });
+  function applyCity() {
+    const c = cities[cityKey];
+    citySel.value = cityKey;
+    leagueData = c.hoods;
+    hood.innerHTML = c.hoods.map(([n]) => `<option>${n}</option>`).join("");
+    try { const h = localStorage.getItem("sea-hood-" + cityKey); if (h && c.hoods.some(x => x[0] === h)) hood.value = h; } catch (e) {}
+    document.getElementById("coords").textContent = c.coords;
+    document.getElementById("alert-text").innerHTML = c.alert;
+    document.getElementById("summary").textContent = c.summary;
+    document.getElementById("q-rain").textContent = c.rain;
+    document.getElementById("q-wind").textContent = c.wind;
+    document.getElementById("q-hum").textContent = c.hum;
+    document.getElementById("mtn-text").innerHTML = c.mtn;
+    document.getElementById("r-normal").textContent = c.normal;
+    document.getElementById("r-dec").textContent = c.dec;
+    document.getElementById("r-ytd").textContent = c.ytd;
+    document.querySelectorAll(".station").forEach(el => el.textContent = c.station);
+    render(); renderLeague(); renderWines();
+  }
+  citySel.addEventListener("change", () => {
+    cityKey = citySel.value; try { localStorage.setItem("sea-city", cityKey); } catch (e) {} applyCity();
+  });
+
+  // ---- weather pours: picks keyed to the forecast days ----
+  const bottle = (glass, label) => `<svg viewBox="0 0 30 92" aria-hidden="true"><path d="M11 2h8v20c0 4 7 8 7 16v50a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V38c0-8 7-12 7-16Z" style="fill:${glass}"/><rect x="6" y="50" width="18" height="24" rx="1.5" style="fill:${label}"/><rect x="11" y="2" width="8" height="8" style="fill:var(--ink);opacity:.55"/></svg>`;
+  const RED = "#4a1626", WHITE = "#c9c58a";
+  function renderWines() {
+    const t = d => `${conv(d)}°`;
+    const picks = [
+      { when: `Tonight · rain, ${t(45)}`, name: "Northstar Columbia Valley Merlot", maker: "Northstar · Walla Walla",
+        why: "A plush, dark-fruited red for a wet, windy night in.", pair: "With braised short ribs or mushroom risotto", g: RED },
+      { when: `Thursday · showers, ${t(50)}`, name: "Columbia Crest H3 Cabernet Sauvignon", maker: "Columbia Crest · Horse Heaven Hills",
+        why: "Firm and savory while the showers taper off.", pair: "With a bowl of chili or a smash burger", g: RED },
+      { when: `Friday · clear, ${t(45)}`, name: "Chateau Ste. Michelle Columbia Valley Riesling", maker: "Chateau Ste. Michelle · Woodinville",
+        why: "Crisp and lightly sweet for a bright, cold day.", pair: cityKey === "mukilteo" ? "With fish and chips by the ferry dock" : "With Dungeness crab or Thai takeout", g: WHITE },
+      { when: "Next sunbreak", name: "ESTIVAL Sauvignon Blanc", maker: "ESTIVAL · Columbia Valley",
+        why: "An aromatic white for the first dry afternoon.", pair: "With raw oysters from the Sound", g: WHITE }
+    ];
+    document.getElementById("wines").innerHTML = picks.map(w => `
+      <article class="wine">${bottle(w.g, "var(--surface)")}
+        <div><div class="when num">${w.when}</div><h3>${w.name}</h3><div class="maker">${w.maker}</div>
+        <p>${w.why}</p><div class="pair">${w.pair}</div></div></article>`).join("");
+  }
   function renderLeague() {
     document.getElementById("league").innerHTML = leagueData.map(([n, a], i) => `
       <li><span class="pos">${i + 1}</span><span class="${n === hood.value ? "you" : ""}">${n}${n === hood.value ? " · you" : ""}</span>
@@ -618,7 +704,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   document.getElementById("badges").innerHTML = badges.map(([n, d, got, svg]) =>
     `<div class="bdg${got ? "" : " locked"}">${svg}<b>${n}</b><span>${d}</span></div>`).join("");
 
-  renderRank(); renderGame(); renderLeague();
+  renderRank(); renderGame(); applyCity();
 
   // ---- subtle rain streaks behind current conditions ----
   const cv = document.getElementById("rainfx");
