@@ -1,10 +1,11 @@
 {
-  // Static-assets-only Worker: served from Cloudflare's edge on the free plan.
-  // Requests for static assets are free and do not count toward the Workers request limit.
+  // Free plan: files in ./public are served as static assets (free, unmetered).
+  // Only requests that don't match a file, like /api/card, run the Worker,
+  // and its answers are cached at the edge to stay far under 100,000 requests/day.
   "name": "seattle-sky",
+  "main": "src/worker.js",
   "compatibility_date": "2026-11-15",
   "assets": {
-    "directory": "./public",
-    "not_found_handling": "single-page-application"
+    "directory": "./public"
   }
 }
