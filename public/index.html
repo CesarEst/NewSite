@@ -239,6 +239,38 @@ select {
   .player .xp { grid-column: 1 / -1; grid-row: 2; }
 }
 
+/* ---- card of the day ---- */
+.cotd { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; }
+.tcard {
+  width: 200px; max-width: 100%; aspect-ratio: 600 / 825; border-radius: 10px; overflow: hidden; position: relative;
+  box-shadow: 0 10px 24px #0002; transform: rotate(-2deg); transition: transform .25s;
+}
+.tcard:hover { transform: rotate(0) scale(1.03); }
+.tcard img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tcard .ph {
+  position: absolute; inset: 0; padding: 10px; display: flex; flex-direction: column; gap: 8px; color: #fff;
+  background: linear-gradient(160deg, var(--tc), color-mix(in srgb, var(--tc) 55%, #000)); border: 7px solid #e9c64a; border-radius: 10px;
+}
+.tcard .ph .top { display: flex; justify-content: space-between; align-items: baseline; font: 700 14px var(--f-display); }
+.tcard .ph .top small { font: 600 11px var(--f-mono); }
+.tcard .ph .art { flex: 1; border-radius: 4px; background: radial-gradient(circle at 50% 45%, #ffffff55, transparent 60%), color-mix(in srgb, var(--tc) 70%, #fff); display: grid; place-items: center; }
+.tcard .ph .art svg { width: 56px; height: 56px; opacity: .9; }
+.tcard .ph .txt { font-size: 10.5px; line-height: 1.35; opacity: .92; }
+.tcard .ph .stamp { position: absolute; top: 66%; left: 50%; transform: translate(-50%, -50%) rotate(-14deg); font: 700 13px var(--f-mono); letter-spacing: .14em; background: #0007; padding: 3px 8px; border-radius: 4px; }
+.cotd-info h3 { font: 600 24px var(--f-display); margin: 4px 0 2px; }
+.cotd-info .why { margin: 0 0 12px; max-width: 58ch; }
+.facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.facts div { display: flex; flex-direction: column; gap: 2px; }
+.facts b { font: 600 16px var(--f-display); }
+.typemap { display: flex; flex-wrap: wrap; gap: 6px; }
+.typemap span { font-size: 12px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.typemap span.on { border-color: var(--accent); color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); font-weight: 600; }
+@media (max-width: 620px) {
+  .cotd { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .cotd-info { justify-self: stretch; }
+  .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* ---- weather pours ---- */
 .wines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .wine { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: 12px; background: var(--bg); align-items: start; }
@@ -409,6 +441,25 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   </section>
 
   <section class="card">
+    <div class="card-head"><h2>Pokémon card of the day</h2><span class="label" id="cotd-src">Matched to today's weather · TCGdex</span></div>
+    <div class="cotd">
+      <div class="tcard" id="tcard"></div>
+      <div class="cotd-info">
+        <span class="label" id="cotd-when">Today · Light rain</span>
+        <h3 id="cotd-name">Today's Water-type card</h3>
+        <p class="why" id="cotd-why">Rain all day means a Water type. The card changes every morning with the forecast.</p>
+        <div class="facts">
+          <div><span class="label">Set</span><b id="cotd-set">Live on site</b></div>
+          <div><span class="label">Rarity</span><b id="cotd-rarity">Live on site</b></div>
+          <div><span class="label">HP</span><b class="num" id="cotd-hp">—</b></div>
+          <div><span class="label">Market price</span><b class="num" id="cotd-price">Live on site</b></div>
+        </div>
+        <div class="typemap" id="typemap" aria-label="Weather to card type"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
     <div class="card-head"><h2>Weather pours</h2><span class="label">Washington wines from Ste. Michelle Wine Estates</span></div>
     <div class="wines" id="wines"></div>
     <p class="fine">Independent picks matched to the forecast. Not affiliated with or endorsed by Ste. Michelle Wine Estates. For adults 21+. Please drink responsibly and never drive after drinking.</p>
@@ -469,7 +520,7 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
   </section>
 
   <footer>
-    <span>Forecast: Open-Meteo · Alerts: National Weather Service · All figures on this mock are sample data.</span>
+    <span>Forecast: Open-Meteo · Alerts: National Weather Service · Cards: TCGdex · Pokémon is a trademark of Nintendo, Creatures and GAME FREAK; this site is not affiliated with them. Weather figures are sample data.</span>
     <span class="mono">Cached 10 min at the edge</span>
   </footer>
 </div>
@@ -705,6 +756,43 @@ footer { font-size: 12.5px; color: var(--muted); display: flex; justify-content:
     `<div class="bdg${got ? "" : " locked"}">${svg}<b>${n}</b><span>${d}</span></div>`).join("");
 
   renderRank(); renderGame(); applyCity();
+
+  // ---- Pokémon card of the day: weather picks the type, the Worker picks the card ----
+  const typeColor = { Water: "#2f7fc1", Fire: "#d4552f", Grass: "#3f8f45", Lightning: "#c99a12", Psychic: "#8250b0", Colorless: "#8c877f", Metal: "#6f808c", Fighting: "#a8592c", Darkness: "#363a4d", Dragon: "#7d6c25", Fairy: "#c4669a" };
+  const weatherType = [["rain", "Rain", "Water"], ["showers", "Showers", "Water"], ["sun", "Sun", "Fire"], ["partly", "Sunbreaks", "Grass"], ["cloud", "Overcast", "Psychic"], ["storm", "Thunder", "Lightning"], ["wind", "Windstorm", "Colorless"], ["snow", "Snow", "Metal"]];
+  const condLabel = { rain: "Light rain", showers: "Showers", sun: "Sunny", partly: "Partly cloudy", cloud: "Cloudy" };
+  const esc = v => String(v ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  function placeholderCard(name, type, hp) {
+    return `<div class="ph" style="--tc:${typeColor[type]}"><div class="top"><span>${esc(name)}</span><small>HP ${esc(hp)}</small></div>
+      <div class="art"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.5 5 6 8 6 11.5a6 6 0 0 1-12 0C6 11 8.5 8 12 3Z" fill="#fff"/></svg></div>
+      <div class="txt">${esc(type)} type · card art loads from TCGdex on the live site.</div><span class="stamp">SAMPLE</span></div>`;
+  }
+  async function renderCard() {
+    const cond = days[0][1];
+    const type = (weatherType.find(w => w[0] === cond) || weatherType[0])[2];
+    document.getElementById("typemap").innerHTML = weatherType.map(([k, lbl, t]) =>
+      `<span class="${k === cond ? "on" : ""}">${lbl} → ${t}</span>`).join("");
+    document.getElementById("cotd-when").textContent = `Today · ${condLabel[cond] || cond}`;
+    const tcard = document.getElementById("tcard");
+    tcard.innerHTML = placeholderCard(`${type} type`, type, "—");
+    document.getElementById("cotd-name").textContent = `Today's ${type}-type card`;
+    try {
+      const r = await fetch(`/api/card?type=${type}`, { headers: { accept: "application/json" } });
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) return;
+      const c = await r.json();
+      if (!c || !c.name || !c.image) return;
+      tcard.innerHTML = `<img src="${esc(c.image)}" alt="${esc(c.name)} Pokémon card" loading="lazy">`;
+      document.getElementById("cotd-name").textContent = c.name;
+      document.getElementById("cotd-why").textContent = `${condLabel[cond] || "Today's weather"} means a ${type} type. Tomorrow's forecast picks the next card.`;
+      document.getElementById("cotd-set").textContent = c.set || "—";
+      document.getElementById("cotd-rarity").textContent = c.rarity || "—";
+      document.getElementById("cotd-hp").textContent = c.hp ?? "—";
+      document.getElementById("cotd-price").textContent = c.price
+        ? new Intl.NumberFormat("en-US", { style: "currency", currency: c.price.currency }).format(c.price.amount) : "—";
+      document.getElementById("cotd-src").textContent = c.price ? `Card and price: TCGdex · ${c.price.source}` : "Card: TCGdex";
+    } catch (e) { /* keep the sample card when the API is unreachable */ }
+  }
+  renderCard();
 
   // ---- subtle rain streaks behind current conditions ----
   const cv = document.getElementById("rainfx");
